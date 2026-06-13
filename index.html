@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Firebase 多人連線測試</title>
+    <style>
+        body { font-family: sans-serif; max-width: 500px; margin: 40px auto; padding: 20px; text-align: center; background-color: #f4f4f9; }
+        .box { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        button { background: #007bff; color: white; border: none; padding: 10px 20px; border-radius: 5px; cursor: pointer; font-size: 16px; }
+        button:hover { background: #0056b3; }
+        input { padding: 10px; font-size: 16px; margin-right: 10px; border: 1px solid #ccc; border-radius: 4px; }
+        #messages { text-align: left; max-height: 150px; overflow-y: auto; background: #eee; padding: 10px; border-radius: 5px; height: 120px; }
+    </style>
+</head>
+<body>
+
+    <div class="box">
+        <h2>聯機計數器</h2>
+        <p>目前所有玩家總點擊次數：<strong id="count-display" style="font-size: 24px; color: #ff4757;">0</strong></p>
+        <button id="click-btn">點我加 1</button>
+    </div>
+
+    <div class="box">
+        <h2>即時聊天室</h2>
+        <div id="messages"></div>
+        <br>
+        <input type="text" id="msg-input" placeholder="說點什麼..." style="width: 60%;">
+        <button id="send-btn" style="padding: 10px 15px;">傳送</button>
+    </div>
+
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
+
+    <script>
+        // ⚠️ 請在下方替換成你自己在 Firebase 申請的設定資訊（第二步會教你怎麼拿）
+         const firebaseConfig = {
+    apiKey: "AIzaSyD6ZSwqUDCH1htefkcC8yJB_mEI6fvGiEs",
+    authDomain: "my-multiplayer-test.firebaseapp.com",
+    databaseURL: "https://my-multiplayer-test-default-rtdb.firebaseio.com",
+    projectId: "my-multiplayer-test",
+    storageBucket: "my-multiplayer-test.firebasestorage.app",
+    messagingSenderId: "576493111385",
+    appId: "1:576493111385:web:206c6e163f40b653d48948",
+    measurementId: "G-T76371SHXM"
+  };
+
+        // 初始化 Firebase
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+
+        // === 1. 連線計數器邏輯 ===
+        const countDisplay = document.getElementById('count-display');
+        const clickBtn = document.getElementById('click-btn');
+
+        // 監聽資料庫中的數值變化（只要有人變更，所有人畫面都會即時更新）
+        database.ref('clickCount').on('value', (snapshot) => {
+            const count = snapshot.val() || 0;
+            countDisplay.innerText = count;
+        });
+
+        // 點擊按鈕時，讓資料庫數值自動 +1
+        clickBtn.addEventListener('click', () => {
+            database.ref('clickCount').transaction((currentCount) => {
+                return (currentCount || 0) + 1;
+            });
+        });
+
+        // === 2. 即時聊天室邏輯 ===
+        const msgInput = document.getElementById('msg-input');
+        const sendBtn = document.getElementById('send-btn');
+        const messagesDiv = document.getElementById('messages');
+
+        // 監聽新訊息加入
+        database.ref('messages').limitToLast(10).on('child_added', (snapshot) => {
+            const msg = snapshot.val();
+            const p = document.createElement('p');
+            p.style.margin = '5px 0';
+            p.innerHTML = `<small style="color:gray;">[${msg.time}]</small> ${msg.text}`;
+            messagesDiv.appendChild(p);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight; // 自動捲動到最下方
+        });
+
+        // 傳送訊息功能
+        function sendMessage() {
+            const text = msgInput.value.trim();
+            if (text) {
+                const now = new Date();
+                const timeStr = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}:${now.getSeconds().toString().padStart(2, '0')}`;
+                
+                // 推送資料到 Firebase
+                database.ref('messages').push({
+                    text: text,
+                    time: timeStr
+                });
+                msgInput.value = '';
+            }
+        }
+
+        sendBtn.addEventListener('click', sendMessage);
+        msgInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') sendMessage(); });
+    </script>
+</body>
+</html>
